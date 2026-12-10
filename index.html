@@ -1,0 +1,665 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Úklid ve sdíleném bytě</title>
+<meta name="claude:search" content="Klikací mobilní prototyp aplikace pro rozpis úklidu ve sdíleném bytě, česky. V rámečku telefonu se odškrtávají úkoly, prohazují za volný den s jiným spolubydlícím a sbírají body v žebříčku. Záložky Dnes, Kalendář a Žebříček, simulovaná data a tlačítko pro reset testu. Podobné aplikacím na rozdělování domácích prací (chore chart).">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: telefon uprostřed klidné plochy; uvnitř jedna rolovací obrazovka a spodní navigace se třemi záložkami */
+:root{
+  --stage:#E7EBE6;--screen:#F5F6F2;--card:#FFFFFF;--ink:#1C2721;--muted:#5C6A62;--line:#E0E5DE;--chip:#EEF1EC;
+  --green:#1B7F4B;--green-bright:#33AE6C;--green-soft:#E0F3E7;--green-ink:#146339;
+  --amber:#E8A81C;--amber-soft:#FFF1CE;--amber-ink:#7A4B00;--amber-line:#F0DDA4;
+  --coral:#B8452B;--coral-soft:#FBE8E1;--bezel:#141B17;
+  --font-display:"Bricolage Grotesque","Figtree",system-ui,sans-serif;
+  --font-body:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{background:var(--stage);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.45;
+  padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));min-height:100%}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #7CC9A0;outline-offset:2px}
+h1,h2,h3,h4,p{margin:0}
+.stage{display:flex;flex-direction:column;align-items:center;gap:12px}
+
+/* telefon */
+.phone{width:100%;max-width:410px;height:clamp(600px,calc(100vh - 100px),820px);height:clamp(600px,calc(100dvh - 100px),820px);
+  background:var(--bezel);border-radius:54px;padding:10px;box-shadow:0 32px 60px -26px rgba(20,27,23,.5),0 0 0 1px rgba(0,0,0,.06)}
+.screen{position:relative;height:100%;background:var(--screen);border-radius:44px;overflow:hidden;display:flex;flex-direction:column;isolation:isolate}
+.statusbar{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:6px 30px 0;font-weight:700;font-size:14.5px;position:relative}
+.notch{position:absolute;left:50%;top:10px;width:92px;height:26px;border-radius:20px;background:var(--bezel);transform:translateX(-50%)}
+.statusbar svg{display:block}
+.view{flex:1;overflow-y:auto;padding:4px 18px 28px;scrollbar-width:none;overscroll-behavior:contain}
+.view::-webkit-scrollbar{display:none}
+.fade{animation:rise .3s ease-out}
+.nav{flex:none;display:grid;grid-template-columns:repeat(3,1fr);background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:8px 12px 24px}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--muted);padding:2px 0}
+.nav .pill{display:grid;place-items:center;width:52px;height:30px;border-radius:15px;transition:background .2s}
+.nav .ico{width:22px;height:22px}
+.nav button.on{color:var(--green-ink)}
+.nav button.on .pill{background:var(--green-soft)}
+.homeind{position:absolute;left:50%;bottom:7px;width:120px;height:4px;border-radius:4px;background:var(--ink);opacity:.85;transform:translateX(-50%);z-index:3;pointer-events:none}
+.toast{position:absolute;left:50%;bottom:96px;transform:translate(-50%,12px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-size:13.5px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:calc(100% - 40px);text-align:center;z-index:5}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.reset{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted);padding:7px 12px;border-radius:99px}
+.reset:hover{background:rgba(28,39,33,.07)}
+.reset .ico{width:15px;height:15px}
+
+/* ikony, avatary, typografie */
+.ico{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.av{width:var(--s);height:var(--s);border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:calc(var(--s)*.42);flex:none}
+.av-erik{background:#CDE8D9;color:#146339}.av-natalie{background:#F6DCE2;color:#8E2F46}
+.av-jakub{background:#DAE3F7;color:#2D478C}.av-ali{background:#FBE4C6;color:#85490A}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 14px}
+.eyebrow{font-size:12.5px;font-weight:600;color:var(--muted);letter-spacing:.04em}
+h1{font-family:var(--font-display);font-size:25px;line-height:1.15;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+h2{font-family:var(--font-display);font-weight:700;letter-spacing:-.005em;text-wrap:balance}
+.sec{font-family:var(--font-body);font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:20px 2px 8px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border-radius:20px;padding:16px;border:1px solid var(--line)}
+.list{display:flex;flex-direction:column;gap:8px}
+
+/* tlačítka */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:12px 16px;border-radius:16px;font-weight:700;font-size:16px;line-height:1.2;text-align:center;transition:transform .12s,background .15s}
+.btn:active{transform:scale(.985)}
+.btn .ico{width:20px;height:20px}
+.primary{background:var(--green);color:#fff}
+.primary:hover{background:#176f41}
+.ghost{background:#fff;border:1.5px solid #CBD3CC;color:var(--ink)}
+.ghost:hover{background:#F6F8F5}
+.btn[disabled]{background:#DFE5DE;color:#76847B;border-color:transparent;cursor:not-allowed}
+.link{font-weight:700;font-size:14px;color:var(--green-ink);padding:10px;text-align:center;width:100%;text-decoration:underline;text-underline-offset:3px}
+.actions{display:flex;flex-direction:column;gap:10px}
+.testbox{border:1.5px dashed #C4CDC5;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.5)}
+.testlab{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--muted)}
+.test{min-height:46px;font-size:14.5px;background:var(--chip);border:1px solid var(--line);color:var(--ink)}
+.test:hover{background:#E5EAE3}
+
+/* stavové štítky */
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:99px;white-space:nowrap;flex:none}
+.status .ico{width:14px;height:14px;stroke-width:2.6}
+.status i{width:7px;height:7px;border-radius:50%;background:var(--amber)}
+.wait{background:var(--chip);color:#46554C}
+.okc{background:var(--green-soft);color:var(--green-ink)}
+.offc{background:var(--amber-soft);color:var(--amber-ink)}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.tag .ico{width:13px;height:13px}
+.free{background:var(--green-soft);color:var(--green-ink)}
+.busy{background:var(--chip);color:#5C6A62}
+.pay{background:var(--amber-soft);color:var(--amber-ink)}
+
+/* motivace */
+.mot{background:linear-gradient(180deg,#FFF5D9 0%,#FFFFFF 80%);border-color:var(--amber-line)}
+.mhead{display:flex;gap:12px;align-items:flex-start}
+.mico{width:40px;height:40px;border-radius:13px;background:var(--amber);color:#4A2D00;display:grid;place-items:center;flex:none}
+.mico .ico{width:22px;height:22px}
+.mhead h2{font-size:17.5px;line-height:1.25}
+.mhead p{margin-top:3px;color:var(--muted);font-size:13.5px}
+.mrows{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.mrow{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.mrow.me{border-color:#BFE3CE;background:#F4FBF7}
+.mrow .pos{width:18px;font-weight:700;color:var(--amber-ink);font-family:var(--font-display)}
+.mrow .nm{flex:1;min-width:0;font-weight:600}
+.mrow .pts{font-weight:700;font-variant-numeric:tabular-nums}
+.up{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:700;background:var(--amber);color:#4A2D00;padding:3px 8px;border-radius:99px;animation:pulse 1.4s ease-in-out 2}
+.up .ico{width:13px;height:13px;stroke-width:3}
+.gap{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bar{height:7px;border-radius:99px;background:var(--chip);overflow:hidden;flex:1;min-width:0}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#F4C65A,var(--amber))}
+.bet{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding-top:12px;border-top:1px dashed var(--amber-line);font-size:13px;color:var(--muted)}
+.bet .ico{color:var(--amber-ink);width:20px;height:20px;margin-top:1px}
+.bet b{color:var(--ink)}
+.bet small{display:block;margin-top:3px;font-size:12px;color:var(--amber-ink);font-weight:600}
+
+/* karta úkolu */
+.task-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.chipday{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--ink);color:#fff;padding:4px 10px;border-radius:99px}
+.task h2{font-size:22px;line-height:1.2;margin:12px 0 0}
+.facts{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:12px 0 0;padding:0}
+.facts li{display:inline-flex;align-items:center;gap:6px;background:var(--chip);border-radius:12px;padding:7px 11px;font-size:13.5px;font-weight:600}
+.facts li.pt{background:var(--amber-soft);color:var(--amber-ink);font-weight:700}
+.facts .ico{width:16px;height:16px}
+.ask{margin:18px 0 10px;font-weight:700;font-size:15px}
+
+/* výsledky */
+.result{text-align:center;padding:24px 18px 18px}
+.result h2{font-size:22px;margin-top:2px}
+.result>p{color:var(--muted);margin-top:4px}
+.badge-ok{width:64px;height:64px;border-radius:50%;background:var(--green-bright);color:#fff;display:grid;place-items:center;margin:0 auto 14px;animation:pop .55s cubic-bezier(.2,1.4,.4,1)}
+.badge-ok .ico{width:32px;height:32px;stroke-width:2.6}
+.badge-warn{background:var(--coral-soft);color:var(--coral)}
+.badge-amber{background:var(--amber-soft);color:var(--amber-ink)}
+.plusbadge{display:inline-flex;align-items:baseline;gap:8px;background:var(--amber-soft);border:1px solid var(--amber-line);color:var(--amber-ink);padding:6px 18px;border-radius:99px;margin:12px 0 6px;animation:pop .6s .1s both cubic-bezier(.2,1.4,.4,1)}
+.plusbadge b{font-family:var(--font-display);font-size:32px;line-height:1}
+.plusbadge span{font-weight:700}
+.total{font-size:15px;color:var(--ink)!important}
+.total b{font-variant-numeric:tabular-nums}
+.seen{margin-top:16px;text-align:left;background:var(--chip);border-radius:14px;padding:12px;display:flex;gap:12px;align-items:center;font-size:13.5px}
+.seen-av{display:flex;flex:none}
+.seen-av .av{border:2px solid var(--chip);margin-left:-8px}
+.seen-av .av:first-child{margin-left:0}
+.res-actions{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.chgs{display:flex;flex-direction:column;gap:8px;margin-top:16px;text-align:left}
+.chg{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--chip);border-radius:14px;padding:10px 12px}
+.chg small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.chg b{font-size:14px}
+.mv{display:flex;align-items:center;gap:5px;flex:none;color:var(--muted)}
+.mv .ico{width:16px;height:16px}
+.qleft{margin-top:12px;font-size:13px;font-weight:600;color:var(--amber-ink)}
+
+/* podobrazovky */
+.sub-top{display:flex;align-items:center;gap:6px;padding:4px 0 12px}
+.back{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#fff;border:1px solid var(--line);flex:none}
+.back .ico{width:20px;height:20px}
+.sub-top h1{font-size:22px}
+.give{display:flex;align-items:center;gap:12px}
+.give small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.give b{font-size:15px}
+.quota{display:flex;gap:12px;align-items:center;background:var(--amber-soft);border:1px solid var(--amber-line);border-radius:16px;padding:12px 14px}
+.pips{display:flex;gap:5px;flex:none}
+.pips i{width:12px;height:30px;border-radius:6px;background:#F3E3B5}
+.pips i.on{background:var(--amber)}
+.quota b{display:block;font-size:14.5px;line-height:1.3;color:var(--amber-ink)}
+.quota span{font-size:12.5px;color:#8A6A22}
+.cands{display:flex;flex-direction:column;gap:8px}
+.cand{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:14px;border-radius:18px;background:#fff;border:1.5px solid var(--line)}
+.cand.on{border-color:var(--green);background:#F2FAF5}
+.cand[disabled]{opacity:.6;cursor:not-allowed}
+.radio{width:22px;height:22px;border-radius:50%;border:2px solid #B9C4BB;flex:none;display:grid;place-items:center;margin-top:2px;color:#fff}
+.radio .ico{width:13px;height:13px;stroke-width:3.4;opacity:0}
+.cand.on .radio{background:var(--green);border-color:var(--green)}
+.cand.on .radio .ico{opacity:1}
+.cbody{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cbody small{font-size:12px;color:var(--muted);font-weight:600}
+.cbody b{font-size:15.5px;line-height:1.25}
+.cwho{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);font-weight:600}
+.cwho strong{color:var(--amber-ink)}
+.cbody .tag{align-self:flex-start;margin-top:4px}
+.preview{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}
+.preview h4{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.preview .chgs{margin-top:0}
+.sticky{position:sticky;bottom:-28px;margin:0 -18px -28px;padding:14px 18px 28px;background:linear-gradient(to top,var(--screen) 78%,rgba(245,246,242,0));display:flex;flex-direction:column;gap:10px}
+.warncard{background:var(--coral-soft);border:1px solid #F1CBBE;text-align:center;padding:22px 18px}
+.warncard h2{font-size:21px;color:#8A2E18}
+.warncard p{color:#7A4234;margin-top:6px}
+.choice{display:flex;gap:14px;align-items:flex-start;width:100%;text-align:left;background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:14px}
+.choice:hover{border-color:#B9C4BB}
+.choice .cico{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--green-soft);color:var(--green-ink)}
+.choice .cico.am{background:var(--amber-soft);color:var(--amber-ink)}
+.choice .cico .ico{width:22px;height:22px}
+.choice b{display:block;font-size:15.5px}
+.choice span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.offer-avs{display:flex;justify-content:center;gap:8px;margin:14px 0 4px}
+
+/* seznam úkolů */
+.trow{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}
+.trow.mine{border-color:#BFE3CE;background:#F5FBF7}
+.tmid{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.tmid b{font-size:14.5px;line-height:1.3}
+.tmid span{font-size:12.5px;color:var(--muted)}
+.swapnote{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;font-style:normal;font-size:11.5px;font-weight:700;color:var(--amber-ink);background:var(--amber-soft);padding:2px 8px;border-radius:99px;margin-top:4px}
+.swapnote .ico{width:12px;height:12px}
+.empty{padding:12px 14px;border:1.5px dashed var(--line);border-radius:14px;color:#7A877E;font-size:13px}
+
+/* kalendář */
+.calbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.cnt{font-size:13px;font-weight:600;color:var(--muted)}
+.seg{display:inline-grid;grid-template-columns:1fr 1fr;background:#E6EBE4;border-radius:12px;padding:3px}
+.seg button{padding:6px 12px;border-radius:9px;font-weight:600;font-size:13px;color:var(--muted)}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.dchips{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.dchip{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 0 7px;border-radius:14px;background:#fff;border:1.5px solid var(--line);font-size:12px;font-weight:600;color:var(--muted);min-width:0}
+.dchip b{font-family:var(--font-display);font-size:17px;color:var(--ink);line-height:1.2}
+.dchip.on{background:var(--ink);border-color:var(--ink);color:#D5DCD6}
+.dchip.on b{color:#fff}
+.dchip.today:not(.on) b{color:var(--green)}
+.dot{width:6px;height:6px;border-radius:50%;margin-top:3px;background:transparent}
+.dot.done{background:var(--green-bright)}.dot.open{background:var(--amber)}
+.dayh{font-size:20px;margin-top:18px;display:flex;align-items:center;gap:8px}
+.chip-today{font-family:var(--font-body);font-size:11.5px;font-weight:700;background:var(--green-soft);color:var(--green-ink);padding:3px 9px;border-radius:99px;letter-spacing:.03em}
+
+/* žebříček */
+.lrow{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px 14px}
+.lrow.me{border-color:#BFE3CE;background:#F5FBF7}
+.medal{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:14px;flex:none}
+.m1{background:#F4C24D;color:#4A2D00}.m2{background:#D9DEDA;color:#37433B}.m3{background:#E8B98F;color:#5A330F}.m4{background:var(--chip);color:var(--muted)}
+.lmid{flex:1;min-width:0}
+.lname{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lname b{font-size:15.5px}
+.lmid .bar{margin-top:7px;flex:none;width:100%}
+.lpts{text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.lpts b{display:block;font-family:var(--font-display);font-size:22px;line-height:1.1}
+.lpts span{font-size:11.5px;color:var(--muted);font-weight:600}
+.hrow{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:14px;background:#fff;border:1px solid var(--line)}
+.hrow.fresh{background:var(--amber-soft);border-color:var(--amber-line)}
+.hmid{flex:1;min-width:0;display:flex;flex-direction:column}
+.hmid b{font-size:14.5px;line-height:1.3}
+.hmid span{font-size:12.5px;color:var(--muted)}
+.hpt{font-weight:700;color:var(--amber-ink);background:var(--amber-soft);border-radius:99px;padding:3px 10px;font-size:13px}
+.hrow.fresh .hpt{background:#fff}
+.bet-card{margin-top:0;padding:14px 16px;background:var(--amber-soft);border:1px solid var(--amber-line);border-radius:18px;display:flex;gap:10px;font-size:13.5px;color:#6B4A12}
+.bet-card .ico{width:22px;height:22px;color:var(--amber-ink);margin-top:1px}
+.bet-card b{display:block;color:var(--amber-ink)}
+
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{opacity:0;transform:scale(.55)}60%{transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+@media (max-width:460px){
+  body{padding-block:12px}
+  .phone{padding:0;background:none;border-radius:0;box-shadow:none;height:clamp(560px,calc(100vh - 76px),900px);height:clamp(560px,calc(100dvh - 76px),900px)}
+  .screen{border-radius:28px;box-shadow:0 0 0 1px var(--line)}
+  .statusbar,.notch,.homeind{display:none}
+  .view{padding-top:14px}
+  .nav{padding-bottom:12px}
+  .toast{bottom:80px}
+}
+</style>
+
+<div class="stage">
+  <div class="phone" id="phone">
+    <div class="screen">
+      <div class="statusbar" aria-hidden="true">
+        <span>13:50</span><i class="notch"></i>
+        <svg width="62" height="14" viewBox="0 0 62 14" fill="currentColor"><rect x="0" y="9" width="3" height="4" rx="1"/><rect x="5" y="6.5" width="3" height="6.5" rx="1"/><rect x="10" y="4" width="3" height="9" rx="1"/><rect x="15" y="1" width="3" height="12" rx="1"/><rect x="29.5" y="1.5" width="24" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".45"/><rect x="31.5" y="3.5" width="17" height="7" rx="2"/><rect x="55.5" y="5" width="2" height="4" rx="1" opacity=".45"/></svg>
+      </div>
+      <main class="view fade" id="view" tabindex="-1"></main>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <nav class="nav" id="nav" aria-label="Hlavní navigace"></nav>
+      <i class="homeind"></i>
+    </div>
+  </div>
+  <button class="reset" id="reset" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>Resetovat test</button>
+</div>
+
+<script>
+(function(){
+'use strict';
+var ICON={
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  back:'<path d="M15 5l-7 7 7 7"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  star:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z"/>',
+  trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5.5a2.5 2.5 0 0 0 2.7 4M16 6h2.5a2.5 2.5 0 0 1-2.7 4"/><path d="M12 13v4M8.5 20h7M10 17h4"/>',
+  cal:'<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M9 3.5v4M15 3.5v4"/>',
+  today:'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>',
+  swap:'<path d="M5 8h13l-3-3M19 16H6l3 3"/>',
+  cup:'<path d="M5 9h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 4v2M12 4v2"/>',
+  arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.1"/>',
+  bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>',
+  up:'<path d="M6 14l6-6 6 6"/>',
+  users:'<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.5M17 14a5.5 5.5 0 0 1 3.5 5"/>',
+  move:'<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M9 3.5v4M15 3.5v4M9 15h6M13 13l2 2-2 2"/>'
+};
+var ico=function(n){return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+ICON[n]+'</svg>';};
+
+var DAYS=[{s:'Po',l:'Pondělí',d:7},{s:'Út',l:'Úterý',d:8},{s:'St',l:'Středa',d:9},{s:'Čt',l:'Čtvrtek',d:10},{s:'Pá',l:'Pátek',d:11},{s:'So',l:'Sobota',d:12},{s:'Ne',l:'Neděle',d:13}];
+var TODAY=2;
+var SLOTS=[{k:'dop',l:'Dopoledne'},{k:'odp',l:'Odpoledne'},{k:'ve',l:'Večer'}];
+var WHEN={dop:'Dopoledne',odp:'Odpoledne / večer',ve:'Večer'};
+var U={
+  erik:{n:'Erik',i:'E',instr:'Erikem'},
+  natalie:{n:'Natálie',i:'N',instr:'Natálií'},
+  jakub:{n:'Jakub',i:'J',instr:'Jakubem'},
+  ali:{n:'Ali',i:'A',instr:'Alim'}
+};
+var T0=[
+  {id:'po1',day:0,slot:'dop',title:'Vynést koš a bioodpad',who:'ali',pts:20,done:true},
+  {id:'po2',day:0,slot:'ve',title:'Utřít kuchyňskou linku a sporák',who:'natalie',pts:30,done:true},
+  {id:'ut1',day:1,slot:'odp',title:'Vysát obývák a pokoje',who:'jakub',pts:30,done:true},
+  {id:'ut2',day:1,slot:'ve',title:'Umýt zrcadla a umyvadla',who:'erik',pts:20,done:true},
+  {id:'st1',day:2,slot:'dop',title:'Vyčistit lednici',who:'ali',pts:20,done:true},
+  {id:'bath',day:2,slot:'odp',title:'Vytřít koupelnu a chodbu',who:'erik',pts:30,done:false},
+  {id:'glass',day:3,slot:'odp',title:'Vynést tříděný odpad a sklo',who:'jakub',pts:30,done:false},
+  {id:'pa1',day:4,slot:'dop',title:'Vyčistit sporák a troubu',who:'natalie',pts:30,done:false},
+  {id:'pa2',day:4,slot:'ve',title:'Vynést koš a bioodpad',who:'ali',pts:20,done:false},
+  {id:'so1',day:5,slot:'dop',title:'Vysát obývák a pokoje',who:'jakub',pts:30,done:false},
+  {id:'so2',day:5,slot:'ve',title:'Vytřít kuchyň',who:'erik',pts:30,done:false},
+  {id:'ne1',day:6,slot:'odp',title:'Týdenní kontrola lednice',who:'ali',pts:20,done:false}
+];
+var H0=[
+  {who:'ali',title:'Vyčistit lednici',pts:20,when:'Dnes dopoledne'},
+  {who:'erik',title:'Umýt zrcadla a umyvadla',pts:20,when:'Úterý večer'},
+  {who:'jakub',title:'Vysát obývák a pokoje',pts:30,when:'Úterý odpoledne'},
+  {who:'natalie',title:'Utřít kuchyňskou linku a sporák',pts:30,when:'Pondělí večer'},
+  {who:'ali',title:'Vynést koš a bioodpad',pts:20,when:'Pondělí dopoledne'}
+];
+var CANDS=[
+  {id:'glass',busy:null},
+  {id:'pa1',busy:'V pátek dopoledne máš zaneprázdněno.'},
+  {id:'ne1',busy:'V neděli nejsi doma.'}
+];
+
+function fresh(){
+  return {
+    tab:'dnes',flow:'main',
+    pts:{erik:140,natalie:160,jakub:120,ali:85},
+    swaps:2,sel:null,swapInfo:null,rankUp:false,fromPts:140,
+    tasks:T0.map(function(t){return Object.assign({},t);}),
+    hist:H0.map(function(h){return Object.assign({},h);}),
+    calDay:TODAY,mine:false
+  };
+}
+var S=fresh();
+
+var $view=document.getElementById('view');
+var $toast=document.getElementById('toast');
+var $nav=document.getElementById('nav');
+var REDUCE=false;
+try{REDUCE=window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
+
+var tk=function(id){return S.tasks.filter(function(t){return t.id===id;})[0];};
+var av=function(id,s){return '<span class="av av-'+id+'" style="--s:'+(s||36)+'px">'+U[id].i+'</span>';};
+var bod=function(n){return n===1?'bod':(n>=2&&n<=4?'body':'bodů');};
+var rank=function(){return Object.keys(S.pts).sort(function(a,b){return S.pts[b]-S.pts[a];});};
+var dayLabel=function(d){return DAYS[d].l+' '+DAYS[d].d+'. 12.';};
+var quotaText=function(n){return n>=2?'Zbývají '+n+' z 3 rychlých výměn tento měsíc':(n===1?'Zbývá 1 z 3 rychlých výměn tento měsíc':'Žádná rychlá výměna už nezbývá');};
+
+/* ---------- společné části ---------- */
+function statusChip(t){
+  if(t.done)return '<span class="status okc">'+ico('check')+'Hotovo</span>';
+  if(t.offered)return '<span class="status offc">Nabídnuto</span>';
+  return '<span class="status wait"><i></i>Čeká</span>';
+}
+function taskRow(t,withSlot){
+  var mine=t.who==='erik';
+  return '<div class="trow'+(mine?' mine':'')+'">'+av(t.who,36)+
+    '<div class="tmid"><b>'+t.title+'</b><span>'+U[t.who].n+(mine?' (ty)':'')+' · '+(withSlot?WHEN[t.slot]+' · ':'')+'+'+t.pts+' b.</span>'+
+    (t.note?'<em class="swapnote">'+ico('swap')+t.note+'</em>':'')+'</div>'+statusChip(t)+'</div>';
+}
+function dayList(d){
+  var order={dop:0,odp:1,ve:2};
+  var ts=S.tasks.filter(function(t){return t.day===d;}).sort(function(a,b){return order[a.slot]-order[b.slot];});
+  var title=d===TODAY?'Dnes v bytě':DAYS[d].l+' v bytě';
+  return '<section><h3 class="sec">'+title+'</h3><div class="list">'+ts.map(function(t){return taskRow(t,true);}).join('')+'</div></section>';
+}
+function motivCard(){
+  var r=rank(),pos=r.indexOf('erik')+1,lead=r[0],second=r[1],last=r[r.length-1];
+  var head,sub,g;
+  if(pos===1){
+    g=S.pts.erik-S.pts[second];
+    head='Vedeš žebříček domácnosti';
+    sub=U[second].n+' ztrácí '+g+' '+bod(g)+'. Udrž náskok dalším úkolem.';
+  }else{
+    g=S.pts[lead]-S.pts.erik;
+    head='Na 1. místo ti chybí jen '+g+' '+bod(g);
+    sub='Úkol za 30 bodů tě posune na první příčku.';
+  }
+  var rows=[r[0],r[1]].map(function(id,i){
+    return '<li class="mrow'+(id==='erik'?' me':'')+'"><span class="pos">'+(i+1)+'.</span>'+av(id,30)+
+      '<span class="nm">'+U[id].n+(id==='erik'?' (ty)':'')+'</span>'+
+      (id==='erik'&&S.rankUp?'<span class="up">'+ico('up')+'1. místo</span>':'')+
+      '<span class="pts">'+S.pts[id]+' b.</span></li>';
+  }).join('');
+  var bar=pos===1?'':'<div class="gap"><div class="bar"><i style="width:'+Math.round(S.pts.erik/S.pts[lead]*100)+'%"></i></div><span>'+S.pts.erik+' / '+S.pts[lead]+' b.</span></div>';
+  return '<section class="card mot"><div class="mhead"><span class="mico">'+ico('trophy')+'</span><div><h2>'+head+'</h2><p>'+sub+'</p></div></div>'+
+    '<ul class="mrows">'+rows+'</ul>'+bar+
+    '<div class="bet">'+ico('cup')+'<p><b>Týmová sázka.</b> Poslední na konci měsíce kupuje společné kafe a drogerii.<small>Teď by platil '+U[last].n+' · '+S.pts[last]+' b.</small></p></div></section>';
+}
+function topBar(){
+  if(S.flow==='freeDay'||S.flow==='doneB')
+    return '<header class="top"><div><p class="eyebrow">Čtvrtek 10. prosince</p><h1>Tvůj volný den</h1></div>'+av('erik',40)+'</header>';
+  return '<header class="top"><div><p class="eyebrow">Středa 9. prosince</p><h1>Dobré odpoledne, Eriku</h1></div>'+av('erik',40)+'</header>';
+}
+function seenBox(what){
+  return '<div class="seen"><div class="seen-av">'+av('natalie',30)+av('jakub',30)+av('ali',30)+'</div><p><b>Ostatní v bytě to vidí.</b> Natálie, Jakub a Ali dostali upozornění, že '+what+' je hotové.</p></div>';
+}
+function totalLine(){
+  var r=rank(),pos=r.indexOf('erik')+1;
+  var txt;
+  if(pos===1){var s=r[1];txt='a vedeš před '+U[s].instr+' ('+S.pts[s]+').';}
+  else{var g=S.pts[r[0]]-S.pts.erik;txt='a na 1. místo ti chybí '+g+' '+bod(g)+'.';}
+  return '<p class="total">Máš <b data-count="'+S.pts.erik+'" data-from="'+S.fromPts+'">'+S.fromPts+'</b> bodů '+txt+'</p>';
+}
+
+/* ---------- záložka Dnes ---------- */
+function mainCard(){
+  var t=tk('bath');
+  return '<section class="card task"><div class="task-top"><span class="chipday">Dnes</span><span class="status wait"><i></i>Čeká na splnění</span></div>'+
+    '<h2>'+t.title+'</h2>'+
+    '<ul class="facts"><li>'+ico('clock')+WHEN[t.slot]+'</li><li class="pt">'+ico('star')+'+'+t.pts+' bodů</li></ul>'+
+    '<p class="ask">Stíháš to dnes?</p>'+
+    '<div class="actions"><button class="btn primary" data-a="done">'+ico('check')+'Hotovo – odškrtnout</button>'+
+    '<button class="btn ghost" data-a="swap">'+ico('swap')+'Prohodit úkol</button></div></section>';
+}
+function doneACard(){
+  var t=tk('bath');
+  return '<section class="card result"><div class="badge-ok">'+ico('check')+'</div><h2>Hotovo, skvělá práce!</h2>'+
+    '<div class="plusbadge"><b>+'+t.pts+'</b><span>bodů</span></div>'+totalLine()+
+    seenBox('koupelna a chodba jsou')+
+    '<div class="res-actions"><button class="btn primary" data-a="tab" data-arg="zeb">'+ico('trophy')+'Zobrazit žebříček</button>'+
+    '<button class="btn ghost" data-a="toCal" data-arg="2">Zobrazit rozpis v kalendáři</button></div></section>';
+}
+function swappedCard(){
+  var info=S.swapInfo,c=tk(info.cand),b=tk('bath');
+  return '<section class="card result"><div class="badge-ok">'+ico('swap')+'</div><h2>Výměna potvrzena</h2>'+
+    '<p>Rozpis v kalendáři je upravený a '+U[info.from].n+' o změně ví. Dnes už nemusíš uklízet.</p>'+
+    '<div class="chgs">'+
+      '<div class="chg"><div><small>Dnes · '+WHEN[b.slot]+'</small><b>'+b.title+'</b></div><span class="mv">'+av('erik',26)+ico('arrow')+av(info.from,26)+'</span></div>'+
+      '<div class="chg"><div><small>'+dayLabel(c.day)+' · '+WHEN[c.slot]+'</small><b>'+c.title+'</b></div><span class="mv">'+av(info.from,26)+ico('arrow')+av('erik',26)+'</span></div>'+
+    '</div><p class="qleft">'+quotaText(S.swaps)+'</p>'+
+    '<div class="res-actions"><button class="btn primary" data-a="gotoFree">Přejít na domluvený volný den (Čtvrtek)</button>'+
+    '<button class="btn ghost" data-a="toCal" data-arg="2">Zobrazit rozpis v kalendáři</button></div></section>';
+}
+function freeCard(){
+  var c=tk(S.swapInfo.cand);
+  return '<section class="card task"><div class="task-top"><span class="chipday">Čtvrtek 10. 12.</span><span class="status wait"><i></i>Čeká na splnění</span></div>'+
+    '<h2>'+c.title+'</h2>'+
+    '<ul class="facts"><li>'+ico('clock')+WHEN[c.slot]+'</li><li class="pt">'+ico('star')+'+'+c.pts+' bodů</li><li>'+ico('swap')+'Výměna · původně '+U[S.swapInfo.from].n+'</li></ul>'+
+    '<div class="actions" style="margin-top:18px"><button class="btn primary" data-a="doneFree">'+ico('check')+'Hotovo – odškrtnout</button></div>'+
+    '<button class="link" data-a="backSwapped">Zpět na dnešek</button></section>';
+}
+function doneBCard(){
+  var c=tk(S.swapInfo.cand);
+  return '<section class="card result"><div class="badge-ok">'+ico('check')+'</div><h2>Vyměněný úkol je splněný</h2>'+
+    '<div class="plusbadge"><b>+'+c.pts+'</b><span>bodů</span></div>'+totalLine()+
+    seenBox('„'+c.title.toLowerCase()+'“ je')+
+    '<div class="res-actions"><button class="btn primary" data-a="tab" data-arg="zeb">'+ico('trophy')+'Zobrazit žebříček</button>'+
+    '<button class="btn ghost" data-a="toCal" data-arg="3">Zobrazit rozpis v kalendáři</button></div></section>';
+}
+function postponedCard(){
+  var t=tk('bath');
+  return '<section class="card result"><div class="badge-ok badge-amber">'+ico('move')+'</div><h2>Posunuto na čtvrtek</h2>'+
+    '<p>Koupelnu a chodbu uděláš ve čtvrtek 10. 12. odpoledne nebo večer. Odměna zůstává +'+t.pts+' bodů. Dnes máš volno.</p>'+
+    '<div class="res-actions"><button class="btn primary" data-a="unpostpone">Vrátit na dnes a rozhodnout znovu</button>'+
+    '<button class="btn ghost" data-a="toCal" data-arg="3">Zobrazit rozpis v kalendáři</button></div></section>';
+}
+function takenCard(){
+  var t=tk('bath');
+  return '<section class="card result"><div class="badge-ok">'+ico('users')+'</div><h2>Úkol převzal Ali</h2>'+
+    '<p>Koupelna a chodba jsou hotové. Ali získal +'+t.pts+' bodů a má jich teď '+S.pts.ali+'. Tobě za něj body nepřipadnou, ale dnes už nic nemáš.</p>'+
+    '<div class="res-actions"><button class="btn primary" data-a="toCal" data-arg="2">Zobrazit rozpis v kalendáři</button></div></section>';
+}
+function swapView(){
+  var b=tk('bath');
+  var pips=[0,1,2].map(function(i){return '<i class="'+(i<S.swaps?'on':'')+'"></i>';}).join('');
+  var cands=CANDS.map(function(c){
+    var t=tk(c.id),on=S.sel===c.id,off=!!c.busy;
+    return '<button class="cand'+(on?' on':'')+'" role="radio" aria-checked="'+on+'" data-a="sel" data-arg="'+c.id+'"'+(off?' disabled':'')+'>'+
+      '<span class="radio">'+ico('check')+'</span><span class="cbody"><small>'+dayLabel(t.day)+' · '+WHEN[t.slot]+'</small><b>'+t.title+'</b>'+
+      '<span class="cwho">'+av(t.who,22)+U[t.who].n+' · <strong>+'+t.pts+' bodů</strong></span>'+
+      (off?'<span class="tag busy">Nemáš volno</span><small>'+c.busy+'</small>':'<span class="tag free">Tvůj volný den</span>')+'</span></button>';
+  }).join('');
+  var preview='';
+  if(S.sel){
+    var c2=tk(S.sel);
+    preview='<div class="preview"><h4>Co se změní</h4><div class="chgs">'+
+      '<div class="chg"><div><small>Dnes</small><b>'+b.title+'</b></div><span class="mv">'+av('erik',26)+ico('arrow')+av(c2.who,26)+'</span></div>'+
+      '<div class="chg"><div><small>'+DAYS[c2.day].l+'</small><b>'+c2.title+'</b></div><span class="mv">'+av(c2.who,26)+ico('arrow')+av('erik',26)+'</span></div></div></div>';
+  }
+  var can=!!S.sel&&S.swaps>0;
+  return '<div class="sub-top"><button class="back" data-a="back" aria-label="Zpět k rozhodnutí">'+ico('back')+'</button><h1>Prohodit úkol</h1></div>'+
+    '<div class="stack">'+
+    '<div class="card give"><span class="mico" style="background:var(--chip);color:var(--ink)">'+ico('today')+'</span><div><small>Odevzdáš dnes</small><b>'+b.title+'</b></div></div>'+
+    '<div class="quota"><div class="pips" aria-hidden="true">'+pips+'</div><div><b>'+quotaText(S.swaps)+'</b><span>Bez zdlouhavého domlouvání, stačí potvrdit.</span></div></div>'+
+    '<h3 class="sec" style="margin:8px 2px 0">Vyber úkol za svůj volný den</h3>'+
+    '<p style="font-size:13px;color:var(--muted);margin:-4px 2px 0">Podle tvého rozvrhu máš volno ve čtvrtek.</p>'+
+    '<div class="cands" role="radiogroup" aria-label="Úkoly k výměně">'+cands+'</div>'+preview+
+    '<div class="sticky"><button class="btn primary" data-a="confirmSwap"'+(can?'':' disabled')+'>'+ico('swap')+'Potvrdit výměnu</button>'+
+    '<div class="testbox"><span class="testlab">Test · krizový scénář</span><button class="btn test" data-a="reject">Simulovat: Jakub výměnu odmítne</button></div></div>'+
+    '</div>';
+}
+function rejectedView(){
+  return '<div class="sub-top"><button class="back" data-a="back" aria-label="Zpět k rozhodnutí">'+ico('back')+'</button><h1>Výměna nevyšla</h1></div>'+
+    '<div class="stack"><section class="card warncard"><div class="badge-ok badge-warn">'+ico('alert')+'</div><h2>Jakub výměnu odmítl nebo neodpovídá.</h2>'+
+    '<p>Úkol zůstává tvůj a rychlá výměna se ti neodečetla. Vyber, jak dál.</p></section>'+
+    '<button class="choice" data-a="offer"><span class="cico">'+ico('users')+'</span><span><b>Nabídnout úkol ostatním v bytě</b><span>Kdokoliv z bytu ho vezme a získá +30 bodů.</span></span></button>'+
+    '<button class="choice" data-a="postpone"><span class="cico am">'+ico('move')+'</span><span><b>Posunout termín o 1 den</b><span>Koupelna a chodba se přesunou na čtvrtek. Odměna zůstává.</span></span></button>'+
+    '<button class="link" data-a="back">Zpět k rozhodnutí</button></div>';
+}
+function offeredView(){
+  var t=tk('bath');
+  return '<div class="sub-top"><button class="back" data-a="cancelOffer" aria-label="Vzít nabídku zpět">'+ico('back')+'</button><h1>Nabídnuto ostatním</h1></div>'+
+    '<div class="stack"><section class="card result"><div class="badge-ok badge-amber">'+ico('bell')+'</div><h2>'+t.title+'</h2>'+
+    '<p>Úkol čeká, až ho někdo z bytu vezme. Kdo ho splní, získá +'+t.pts+' bodů.</p>'+
+    '<div class="offer-avs">'+av('natalie',38)+av('jakub',38)+av('ali',38)+'</div>'+
+    '<span class="status offc" style="margin-top:6px">Čeká na převzetí</span></section>'+
+    '<div class="testbox"><span class="testlab">Test · odpověď bytu</span><button class="btn test" data-a="take">Simulovat: Ali úkol převzal a splnil</button></div>'+
+    '<button class="link" data-a="cancelOffer">Vzít nabídku zpět a rozhodnout znovu</button></div>';
+}
+function viewDnes(){
+  var f=S.flow;
+  if(f==='swap')return swapView();
+  if(f==='rejected')return rejectedView();
+  if(f==='offered')return offeredView();
+  var card={main:mainCard,doneA:doneACard,swapped:swappedCard,freeDay:freeCard,doneB:doneBCard,postponed:postponedCard,taken:takenCard}[f]();
+  var dl=(f==='freeDay'||f==='doneB')?dayList(3):dayList(TODAY);
+  return topBar()+'<div class="stack">'+motivCard()+card+'</div>'+dl;
+}
+
+/* ---------- záložka Kalendář ---------- */
+function viewKal(){
+  var d=S.calDay;
+  var chips=DAYS.map(function(x,i){
+    var ts=S.tasks.filter(function(t){return t.day===i;});
+    var st=!ts.length?'':(ts.every(function(t){return t.done;})?'done':'open');
+    return '<button class="dchip'+(i===d?' on':'')+(i===TODAY?' today':'')+'" data-a="day" data-arg="'+i+'" aria-pressed="'+(i===d)+'"><span>'+x.s+'</span><b>'+x.d+'</b><i class="dot '+st+'"></i></button>';
+  }).join('');
+  var done=S.tasks.filter(function(t){return t.done;}).length;
+  var slots=SLOTS.map(function(s){
+    var ts=S.tasks.filter(function(t){return t.day===d&&t.slot===s.k;});
+    if(S.mine)ts=ts.filter(function(t){return t.who==='erik';});
+    return '<section><h3 class="sec">'+s.l+'</h3>'+(ts.length?'<div class="list">'+ts.map(function(t){return taskRow(t,false);}).join('')+'</div>':'<div class="empty">'+(S.mine?'Nic pro tebe':'Volno, nic v rozpisu')+'</div>')+'</section>';
+  }).join('');
+  return '<header class="top"><div><p class="eyebrow">Týden 7.–13. prosince</p><h1>Kalendář úklidu</h1></div></header>'+
+    '<div class="calbar"><span class="cnt">Splněno '+done+' z '+S.tasks.length+' úkolů</span>'+
+    '<div class="seg" role="group" aria-label="Filtr rozpisu"><button class="'+(S.mine?'':'on')+'" data-a="mine" data-arg="0">Všichni</button><button class="'+(S.mine?'on':'')+'" data-a="mine" data-arg="1">Jen moje</button></div></div>'+
+    '<div class="dchips">'+chips+'</div>'+
+    '<h2 class="dayh">'+DAYS[d].l+' '+DAYS[d].d+'. 12.'+(d===TODAY?' <span class="chip-today">dnes</span>':'')+'</h2>'+slots;
+}
+
+/* ---------- záložka Žebříček ---------- */
+function viewZeb(){
+  var r=rank(),max=S.pts[r[0]],last=r[r.length-1];
+  var rows=r.map(function(id,i){
+    return '<li class="lrow'+(id==='erik'?' me':'')+'" style="list-style:none"><span class="medal m'+(i+1)+'">'+(i+1)+'</span>'+av(id,40)+
+      '<div class="lmid"><div class="lname"><b>'+U[id].n+(id==='erik'?' (ty)':'')+'</b>'+(id===last?'<span class="tag pay">'+ico('cup')+'Teď platí</span>':'')+'</div>'+
+      '<div class="bar"><i style="width:'+Math.round(S.pts[id]/max*100)+'%"></i></div></div>'+
+      '<div class="lpts"><b>'+S.pts[id]+'</b><span>bodů</span></div></li>';
+  }).join('');
+  var hist=S.hist.slice(0,8).map(function(h){
+    return '<li class="hrow'+(h.fresh?' fresh':'')+'" style="list-style:none">'+av(h.who,34)+'<div class="hmid"><b>'+h.title+'</b><span>'+U[h.who].n+' · '+h.when+'</span></div><span class="hpt">+'+h.pts+'</span></li>';
+  }).join('');
+  return '<header class="top"><div><p class="eyebrow">Prosinec · zbývá 22 dní</p><h1>Žebříček domácnosti</h1></div></header>'+
+    '<div class="bet-card">'+ico('cup')+'<p><b>Týmová sázka</b>Poslední na konci měsíce kupuje společné kafe a drogerii.</p></div>'+
+    '<h3 class="sec">Pořadí</h3><ul class="list" style="padding:0;margin:0">'+rows+'</ul>'+
+    '<h3 class="sec">Poslední splněné úkoly</h3><ul class="list" style="padding:0;margin:0">'+hist+'</ul>';
+}
+
+/* ---------- vykreslení ---------- */
+function runCounts(){
+  var els=document.querySelectorAll('[data-count]');
+  Array.prototype.forEach.call(els,function(el){
+    var to=+el.getAttribute('data-count'),from=+el.getAttribute('data-from');
+    if(REDUCE||from===to){el.textContent=to;return;}
+    var t0=performance.now(),dur=800;
+    (function step(now){
+      var p=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-p,3);
+      el.textContent=Math.round(from+(to-from)*e);
+      if(p<1)requestAnimationFrame(step);
+    })(t0);
+  });
+}
+function buildNav(){
+  var items=[['dnes','today','Dnes'],['kal','cal','Kalendář'],['zeb','trophy','Žebříček']];
+  $nav.innerHTML=items.map(function(it){
+    return '<button type="button" data-a="tab" data-arg="'+it[0]+'" data-tab="'+it[0]+'"><span class="pill">'+ico(it[1])+'</span>'+it[2]+'</button>';
+  }).join('');
+}
+function render(animate){
+  Array.prototype.forEach.call(document.querySelectorAll('#nav button'),function(b){
+    var on=b.getAttribute('data-tab')===S.tab;
+    b.classList.toggle('on',on);
+    b.setAttribute('aria-current',on?'page':'false');
+  });
+  var keep=animate?0:$view.scrollTop;
+  $view.innerHTML=S.tab==='dnes'?viewDnes():(S.tab==='kal'?viewKal():viewZeb());
+  $view.scrollTop=keep;
+  if(animate){$view.classList.remove('fade');void $view.offsetWidth;$view.classList.add('fade');}
+  runCounts();
+}
+var tT;
+function toast(m){
+  $toast.textContent=m;$toast.classList.add('show');
+  clearTimeout(tT);tT=setTimeout(function(){$toast.classList.remove('show');},2600);
+}
+function addHist(who,t){S.hist.unshift({who:who,title:t.title,pts:t.pts,when:'Právě teď',fresh:true});}
+
+/* ---------- akce ---------- */
+function act(a,arg){
+  var b=tk('bath'),c;
+  switch(a){
+    case 'tab':S.tab=arg;render(true);break;
+    case 'day':S.calDay=+arg;render(false);break;
+    case 'mine':S.mine=arg==='1';render(false);break;
+    case 'toCal':S.tab='kal';S.calDay=+arg;render(true);break;
+    case 'done':
+      S.fromPts=S.pts.erik;b.done=true;S.pts.erik+=b.pts;addHist('erik',b);
+      S.rankUp=true;S.flow='doneA';render(true);break;
+    case 'swap':S.flow='swap';S.sel=null;render(true);break;
+    case 'sel':S.sel=arg;render(false);break;
+    case 'confirmSwap':
+      if(!S.sel||S.swaps<=0)break;
+      c=tk(S.sel);
+      S.swapInfo={cand:c.id,from:c.who};
+      b.note='Výměna · původně Erik';b.who=c.who;
+      c.note='Výměna · původně '+U[S.swapInfo.from].n;c.who='erik';
+      S.swaps-=1;S.flow='swapped';toast('Výměna je zapsaná v rozpisu');render(true);break;
+    case 'reject':S.flow='rejected';render(true);break;
+    case 'back':S.flow='main';S.sel=null;render(true);break;
+    case 'offer':b.offered=true;S.flow='offered';toast('Úkol je nabídnutý všem v bytě');render(true);break;
+    case 'cancelOffer':b.offered=false;S.flow='main';render(true);break;
+    case 'take':
+      b.offered=false;b.who='ali';b.done=true;b.note='Převzal z nabídky · původně Erik';
+      S.pts.ali+=b.pts;addHist('ali',b);S.flow='taken';render(true);break;
+    case 'postpone':
+      b.day=3;b.note='Posunuto ze středy';S.flow='postponed';toast('Termín posunutý na čtvrtek');render(true);break;
+    case 'unpostpone':b.day=TODAY;b.note='';S.flow='main';render(true);break;
+    case 'gotoFree':S.flow='freeDay';render(true);break;
+    case 'backSwapped':S.flow='swapped';render(true);break;
+    case 'doneFree':
+      c=tk(S.swapInfo.cand);
+      S.fromPts=S.pts.erik;c.done=true;S.pts.erik+=c.pts;addHist('erik',c);
+      S.rankUp=true;S.flow='doneB';render(true);break;
+  }
+}
+
+document.getElementById('phone').addEventListener('click',function(e){
+  var el=e.target.closest('[data-a]');
+  if(!el||el.disabled)return;
+  act(el.getAttribute('data-a'),el.getAttribute('data-arg'));
+});
+document.getElementById('reset').addEventListener('click',function(){
+  S=fresh();$toast.classList.remove('show');render(true);
+});
+
+buildNav();
+render(true);
+})();
+</script>
+
+</body></html>
